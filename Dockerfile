@@ -8,7 +8,7 @@ RUN composer install --no-dev --no-progress --prefer-dist --classmap-authoritati
     --ignore-platform-req=ext-pdo_mysql
 
 # Etapa 2: imagen de la aplicación: PHP 8.5 + Apache, usuario no root, puerto 8080.
-FROM php:8.5-apache
+FROM php:8.6-apache
 
 # Parches de seguridad del sistema base, extensión de MySQL y módulos de Apache
 # (rewrite para el front controller, headers para las cabeceras de seguridad,

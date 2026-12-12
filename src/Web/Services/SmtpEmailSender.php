@@ -101,9 +101,24 @@ final class SmtpEmailSender implements EmailSender
             $this->command($socket, 'DATA', 354);
             $this->write($socket, $this->message($recipient, $subject, $htmlBody) . "\r\n.");
             $this->expect($socket, 250);
-            $this->command($socket, 'QUIT', 221);
+            $this->quit($socket);
         } finally {
             fclose($socket);
+        }
+    }
+
+    /**
+     * Se despide del servidor. Un fallo aquí se ignora: el mensaje ya está aceptado y, si
+     * contara como error de envío, volvería a salir.
+     *
+     * @param resource $socket
+     */
+    private function quit($socket): void
+    {
+        try {
+            $this->command($socket, 'QUIT', 221);
+        } catch (RuntimeException) {
+            // Nada que hacer: la conexión se cierra a continuación.
         }
     }
 

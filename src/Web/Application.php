@@ -67,7 +67,8 @@ final class Application
         $polls = new PollRepository($db);
         $passwords = new PasswordService();
         $counters = new DbAttemptCounterStore($db);
-        $auth = new AuthService($users, $passwords, new AccountLockout($counters), $this->logger);
+        $lockout = new AccountLockout($counters);
+        $auth = new AuthService($users, $passwords, $lockout, $this->logger);
         $view = new View($auth);
         $errorController = new ErrorController($view, $auth, $request);
 
@@ -90,7 +91,7 @@ final class Application
             }
 
             $tokens = new TokenService(Config::appKey());
-            $accounts = new AccountService($users, $passwords, $tokens, new EmailOutbox($db), $this->logger);
+            $accounts = new AccountService($users, $passwords, $lockout, $tokens, new EmailOutbox($db), $this->logger);
             $router = new Router($auth);
             $this->registerRoutes(
                 $router,
@@ -231,6 +232,8 @@ final class Application
         // Garantiza que el recolector de sesiones caducadas corra de vez en cuando.
         ini_set('session.gc_probability', '1');
         ini_set('session.gc_divisor', '100');
+        // Un identificador inventado por el cliente no se acepta (ver DbSessionHandler::validateId).
+        ini_set('session.use_strict_mode', '1');
         session_set_save_handler(new DbSessionHandler($db, self::SESSION_LIFETIME), true);
         session_start();
         return $cookie;

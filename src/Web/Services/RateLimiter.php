@@ -22,10 +22,6 @@ class RateLimiter
     public function isRejected(string $key): bool
     {
         $fullKey = $this->prefix . ':' . ($key === '' ? 'desconocido' : $key);
-        if ($this->store->count($fullKey, $this->windowSeconds) >= $this->permitLimit) {
-            return true;
-        }
-        $this->store->increment($fullKey, $this->windowSeconds);
-        return false;
+        return $this->store->increment($fullKey, $this->windowSeconds) > $this->permitLimit;
     }
 }

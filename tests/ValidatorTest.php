@@ -59,4 +59,14 @@ final class ValidatorTest extends TestCase
 
         $this->assertSame(['Email' => 'Este campo es obligatorio'], $validator->errors());
     }
+
+    public function test_una_ruta_local_nunca_sale_del_sitio(): void
+    {
+        $this->assertTrue(Validator::isLocalPath('/Answer/Add/3'));
+        $this->assertTrue(Validator::isLocalPath('/User/Index?profile=demo&page=2'));
+        $absolute = ['https://x.example/', '//x.example/', '/\\x.example/', "/\t/x.example/"];
+        foreach ([...$absolute, '', 'Poll/Index', "/Poll\r\nX: y", "/Poll\n"] as $url) {
+            $this->assertFalse(Validator::isLocalPath($url), $url);
+        }
+    }
 }

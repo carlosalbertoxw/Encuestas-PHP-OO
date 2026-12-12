@@ -1,22 +1,22 @@
 # Encuestas
 
-Aplicación web de encuestas escrita en PHP 8.5 orientado a objetos (sin framework) y MySQL. Cada usuario registrado puede crear encuestas, ordenarlas en su tablero, compartir su perfil público y recibir respuestas de otros usuarios (calificación de 1 a 5 estrellas más comentario).
+Aplicación web de encuestas escrita en PHP 8.6 orientado a objetos (sin framework) y MySQL. Cada usuario registrado puede crear encuestas, ordenarlas en su tablero, compartir su perfil público y recibir respuestas de otros usuarios (calificación de 1 a 5 estrellas más comentario).
 
 ## Características
 
-- Registro con **verificación de correo** (con página para pedir un enlace nuevo si se perdió o caducó) e inicio de sesión con sesiones de PHP **almacenadas en MySQL** (sobreviven a reinicios del contenedor y permiten varias réplicas), con cookie `HttpOnly`, `SameSite=Lax`, regeneración de id al iniciar sesión y **expiración deslizante** de 8 horas.
+- Registro con **verificación de correo** (con página para pedir un enlace nuevo si se perdió o caducó) e inicio de sesión con sesiones de PHP **almacenadas en MySQL** (sobreviven a reinicios del contenedor y permiten varias réplicas), con cookie `HttpOnly`, `SameSite=Lax`, modo estricto (no se aceptan identificadores inventados), regeneración de id al iniciar sesión y **expiración deslizante** de 8 horas.
 - **Restablecimiento de contraseña** por enlace con token firmado (HMAC-SHA256) y caducidad.
 - **Cambio de correo con confirmación**: el correo nuevo queda pendiente y solo se aplica al abrir el enlace enviado a esa dirección; se avisa al correo anterior y se cierran las sesiones.
 - Enlaces de los correos construidos con la URL pública configurada (`APP_BASE_URL`), nunca con la cabecera `Host` de la petición.
 - Correos con **bandeja de salida** (tabla `a_outbox`): las peticiones solo encolan y el proceso `bin/outbox-worker.php` (servicio `mailer` en Docker) los envía por **SMTP** con reintentos y espera exponencial, así que una caída del servidor de correo no rompe el registro ni la recuperación. El cliente SMTP es propio y sin dependencias: STARTTLS, TLS implícito (puerto 465) o sin cifrado, con TLS 1.2/1.3 y verificación del certificado. En local, **Mailpit** captura los correos y los muestra en una interfaz web.
-- Contraseñas con hash de `password_hash` (bcrypt/argon2 según `PASSWORD_DEFAULT`), con regeneración transparente cuando el hash usa parámetros antiguos. El login hace el mismo trabajo exista o no la cuenta, para no revelar correos por el tiempo de respuesta.
+- Contraseñas de 8 caracteres como mínimo, con hash de `password_hash` (bcrypt/argon2 según `PASSWORD_DEFAULT`), con regeneración transparente cuando el hash usa parámetros antiguos. El login hace el mismo trabajo exista o no la cuenta, para no revelar correos por el tiempo de respuesta.
 - Sello de seguridad (*security stamp*): al cambiar la contraseña o el correo, las demás sesiones se cierran en cuanto revisan el sello (cada 30 segundos como máximo).
 - Gestión de cuenta: editar nombre, cambiar usuario, correo y contraseña, y eliminar la cuenta (con borrado en cascada de sus datos).
 - CRUD de encuestas con posición configurable; tablero, perfil público y respuestas **paginados**.
-- Perfil público por nombre de usuario (`/User/Index?profile=usuario`).
-- Respuestas: calificación de 1 a 5 estrellas y comentario, **una por usuario y encuesta**.
+- Perfil público por nombre de usuario (`/User/Index?profile=usuario`), visible sin iniciar sesión. Para responder hay que entrar, y después del acceso se vuelve a la encuesta del enlace.
+- Respuestas: calificación de 1 a 5 estrellas y comentario, **una por usuario y encuesta**. El dueño ve además un resumen con la media y el número de respuestas por calificación.
 - Protección CSRF en todos los POST y validación en servidor (`Validator`) y en cliente (atributos HTML5 + JS sin jQuery).
-- Límite de peticiones por IP en los formularios de acceso y por usuario en el cambio de correo, más **bloqueo por cuenta** tras varios intentos fallidos (contadores compartidos en MySQL); cabeceras de seguridad (incluida CSP sin `unsafe-inline` en scripts) y logs sin correos en claro.
+- Límite de peticiones por IP en los formularios de acceso y por usuario en el cambio de correo, más **bloqueo por cuenta** tras varias contraseñas incorrectas, al entrar o al confirmar cambios en la cuenta (contadores compartidos en MySQL); cabeceras de seguridad (incluida CSP sin `unsafe-inline` en scripts) y logs sin correos en claro.
 - Logs en **JSON** (una línea por evento, con contexto) y un identificador por petición en la cabecera `X-Request-Id`.
 - Soporte de **proxies inversos de confianza** (`TRUSTED_PROXIES`): las cabeceras `X-Forwarded-For`/`X-Forwarded-Proto` solo se aceptan desde ellos, y redirección global a HTTPS activable con `FORCE_HTTPS`.
 - **Análisis estático** con PHPStan (nivel 8), estilo PSR-12 con PHP_CodeSniffer y Semgrep, aplicados en cada push por el CI.
@@ -28,7 +28,7 @@ Aplicación web de encuestas escrita en PHP 8.5 orientado a objetos (sin framewo
 ## Requisitos
 
 - [Docker](https://www.docker.com/) con Docker Compose (no hace falta PHP instalado en el host).
-- Opcional, para desarrollo fuera de Docker: PHP 8.5 con `pdo_mysql` y [Composer](https://getcomposer.org/).
+- Opcional, para desarrollo fuera de Docker: PHP 8.6 con `mbstring` y `pdo_mysql`, y [Composer](https://getcomposer.org/).
 
 ## Instalación y ejecución
 
@@ -114,7 +114,7 @@ Los valores por defecto son solo para desarrollo local.
 public/               # Único directorio servible: front controller, assets (Bootstrap 5.3, sin jQuery)
 src/
   Model/              # Entidades: User, UserProfile, Poll, Answer
-  Data/               # Repositorios PDO (RepositoryResult, PagedResult), EmailOutbox y fábrica de conexiones
+  Data/               # Repositorios PDO (RepositoryResult, PagedResult, AnswerSummary), EmailOutbox y fábrica de conexiones
   Web/
     Controllers/      # User (inicio y acceso), Account (gestión de la cuenta), Poll, Answer, Error
     Services/         # AccountService (flujos de la cuenta), AuthService, PasswordService, TokenService,
@@ -133,7 +133,7 @@ bin/outbox-worker.php # Envía los correos de la bandeja de salida (servicio mai
 bin/run-tests.sh      # Suite completa contra un MySQL efímero en Docker
 tests/                # PHPUnit 13: unitarias, integración y HTTP E2E contra MySQL
 docs/decisiones.md    # Decisiones de diseño y alternativas descartadas
-Dockerfile            # Multi-stage: autoloader de Composer + PHP 8.5 y Apache, usuario no root
+Dockerfile            # Multi-stage: PHP 8.6 con Apache y autoloader de Composer, usuario no root
 docker-compose.yml    # web + mailer + MySQL 8.4 + Mailpit, con volumen persistente y healthcheck
 ```
 
@@ -145,7 +145,7 @@ La forma más sencilla (solo requiere Docker): levanta un MySQL 8.4 efímero, ej
 sh bin/run-tests.sh
 ```
 
-Hay pruebas unitarias (hashing, tokens de confirmación, cambio de correo y restablecimiento, bloqueo de cuenta, límite de peticiones, validación, paginación, proxies de confianza, URL pública, configuración SMTP, logs JSON y enmascarado de correos), de integración de repositorios y de la bandeja de salida contra un MySQL real, y **de extremo a extremo del pipeline HTTP**: arrancan la aplicación completa con el servidor embebido de PHP y comprueban las sondas de salud, autorización, login con cookie, rechazo de CSRF y los flujos completos (registro → confirmación → login, reenvío de la confirmación, restablecimiento de contraseña y cambio de correo, leyendo los enlaces de los correos encolados en `a_outbox`). Las que necesitan base de datos se omiten si no se define `TEST_DB_HOST`.
+Hay pruebas unitarias (hashing, tokens de confirmación, cambio de correo y restablecimiento, bloqueo de cuenta, límite de peticiones, validación, paginación, resumen de resultados, proxies de confianza, URL pública, configuración SMTP, logs JSON y enmascarado de correos), de integración de repositorios y de la bandeja de salida contra un MySQL real, y **de extremo a extremo del pipeline HTTP**: arrancan la aplicación completa con el servidor embebido de PHP y comprueban las sondas de salud, autorización, login con cookie, rechazo de CSRF, el perfil público y la vuelta a la encuesta tras el acceso, el límite de intentos y los flujos completos (registro → confirmación → login, reenvío de la confirmación, restablecimiento de contraseña y cambio de correo, leyendo los enlaces de los correos encolados en `a_outbox`). Las que necesitan base de datos se omiten si no se define `TEST_DB_HOST`. Ninguna lee el `.env` local.
 
 Con PHP instalado también puedes correrlas directamente:
 
@@ -161,15 +161,15 @@ TEST_DB_USERNAME=root TEST_DB_PASSWORD=root vendor/bin/phpunit   # con BD dedica
 
 ## Integración continua
 
-En cada push a `master` y en cada pull request, GitHub Actions ([ci.yml](.github/workflows/ci.yml)) ejecuta:
+En cada push a `master`, en cada pull request y una vez por semana, GitHub Actions ([ci.yml](.github/workflows/ci.yml)) ejecuta:
 
 | Job              | Qué hace                                                                                                   |
 |------------------|------------------------------------------------------------------------------------------------------------|
 | `build-and-test` | Lint de sintaxis, `composer validate`, `composer audit`, PHPStan (nivel 8), PHPCS (PSR-12) y la suite completa contra `mysql:8.4` |
-| `imagen`         | Construye la imagen Docker y la escanea con Trivy (falla con vulnerabilidades altas o críticas corregibles) |
+| `imagen`         | Construye la imagen Docker (falla si su versión de PHP o sus extensiones no cumplen `composer.json`) y la escanea con Trivy (falla con vulnerabilidades altas o críticas corregibles) |
 | `semgrep`        | Análisis estático de seguridad (SAST) con las reglas de PHP y de auditoría de seguridad de Semgrep          |
 
-Las acciones de GitHub se fijan por SHA (con la versión en un comentario) y la imagen de Semgrep por versión. Dependabot ([dependabot.yml](.github/dependabot.yml)) propone cada semana actualizaciones de Composer, de la imagen del Dockerfile y de Docker Compose, y de GitHub Actions. Los PR de versiones menores y de parche se fusionan solos cuando el CI pasa ([dependabot-auto-merge.yml](.github/workflows/dependabot-auto-merge.yml)); los de versión mayor se revisan a mano.
+Las acciones de GitHub se fijan por SHA (con la versión en un comentario) y la imagen de Semgrep por versión. Dependabot ([dependabot.yml](.github/dependabot.yml)) propone cada semana actualizaciones de Composer, de la imagen del Dockerfile y de Docker Compose, y de GitHub Actions. Los PR de versiones menores y de parche se fusionan solos cuando el CI pasa ([dependabot-auto-merge.yml](.github/workflows/dependabot-auto-merge.yml)), y sus ramas se borran cada semana; los de versión mayor se revisan a mano.
 
 ## Base de datos
 

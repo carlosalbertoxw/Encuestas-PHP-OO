@@ -41,7 +41,7 @@ class AuthService
 
     public function login(string $email, string $password, string $remoteIp): LoginResult
     {
-        if ($this->lockout->isLocked($email)) {
+        if (!$this->lockout->tryRegisterAttempt($email)) {
             $this->logger->warning('Inicio de sesión bloqueado por exceso de intentos', [
                 'email' => LogRedaction::email($email),
             ]);
@@ -57,7 +57,6 @@ class AuthService
         }
 
         if ($profile === null || $outcome === PasswordVerificationOutcome::Failed) {
-            $this->lockout->recordFailure($email);
             $this->logger->warning('Intento de inicio de sesión fallido', [
                 'email' => LogRedaction::email($email),
                 'ip' => $remoteIp,

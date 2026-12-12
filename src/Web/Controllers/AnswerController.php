@@ -52,8 +52,9 @@ final class AnswerController extends Controller
             ->range('Stars', $stars, 1, 5)
             ->length('Comment', $comment, 0, 1000);
         if (!$validator->isValid()) {
-            Flash::set(Messages::VALIDATION_ERROR);
-            $this->redirect('/Answer/Add/' . $id);
+            // Se vuelve a mostrar el formulario con lo escrito y el error de cada campo.
+            $data = ['poll' => $poll, 'stars' => $stars, 'comment' => $comment, 'errors' => $validator->errors()];
+            $this->view->render('answer/form', 'Responder encuesta', $data, Messages::VALIDATION_ERROR);
             return;
         }
 
@@ -81,6 +82,7 @@ final class AnswerController extends Controller
         $this->view->render('answer/answers', "Respuestas: {$poll->title}", [
             'pollId' => $id,
             'result' => $this->answers->getAnswersForPoll($id, $this->pageNumber()),
+            'summary' => $this->answers->getSummaryForPoll($id),
         ], Flash::pull());
     }
 }

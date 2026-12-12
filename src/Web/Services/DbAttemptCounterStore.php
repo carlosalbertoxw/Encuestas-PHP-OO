@@ -16,17 +16,7 @@ final class DbAttemptCounterStore implements AttemptCounterStore
     {
     }
 
-    public function count(string $key, int $windowSeconds): int
-    {
-        $statement = $this->db->connection()->prepare(
-            'SELECT ac_count FROM a_attempt_counters WHERE ac_key=? AND ac_window_start > (UTC_TIMESTAMP() - INTERVAL ? SECOND)'
-        );
-        $statement->execute([$key, $windowSeconds]);
-        $count = $statement->fetchColumn();
-        return $count === false ? 0 : (int) $count;
-    }
-
-    public function increment(string $key, int $windowSeconds): void
+    public function increment(string $key, int $windowSeconds): int
     {
         // Purga oportunista de contadores caducados para que la tabla no crezca.
         $this->db->connection()
@@ -40,6 +30,11 @@ final class DbAttemptCounterStore implements AttemptCounterStore
             . 'ac_window_start = IF(ac_window_start > (UTC_TIMESTAMP() - INTERVAL ? SECOND), ac_window_start, UTC_TIMESTAMP())'
         );
         $statement->execute([$key, $windowSeconds, $windowSeconds]);
+
+        $statement = $this->db->connection()->prepare('SELECT ac_count FROM a_attempt_counters WHERE ac_key=?');
+        $statement->execute([$key]);
+        $count = $statement->fetchColumn();
+        return $count === false ? 1 : (int) $count;
     }
 
     public function reset(string $key): void

@@ -1,21 +1,31 @@
-# Etapa 1: autoloader optimizado de Composer, sin dependencias de desarrollo
-# (la aplicación no tiene dependencias de runtime; Composer solo genera el mapa de clases).
-FROM composer:2 AS vendor
+FROM composer:2 AS composer
+
+# Etapa 1: PHP 8.6 + Apache con las extensiones de la aplicación.
+FROM php:8.6-apache AS base
+
+# Parches de seguridad del sistema base, extensiones (las imágenes de PHP 8.6 ya no incluyen
+# mbstring; pcntl permite que el despachador de correos se detenga sin cortar un envío) y
+# módulos de Apache (rewrite para el front controller, headers para las cabeceras de
+# seguridad, deflate para compresión gzip).
+RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends libonig5 libonig-dev \
+    && docker-php-ext-install mbstring pcntl pdo_mysql \
+    && apt-get purge -y --auto-remove libonig-dev \
+    && rm -rf /var/lib/apt/lists/* \
+    && a2enmod rewrite headers deflate
+
+# Etapa 2: autoloader optimizado de Composer, sin dependencias de desarrollo (la aplicación no
+# tiene dependencias de runtime; Composer solo genera el mapa de clases). Parte de la imagen que
+# se despliega, así que el build falla si su versión de PHP o sus extensiones no cumplen composer.json.
+FROM base AS vendor
 WORKDIR /app
+COPY --from=composer /usr/bin/composer /usr/bin/composer
 COPY composer.json composer.lock ./
 COPY src ./src
-RUN composer install --no-dev --no-progress --prefer-dist --classmap-authoritative \
-    --ignore-platform-req=ext-pdo_mysql
+RUN COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --no-progress --prefer-dist --classmap-authoritative
 
-# Etapa 2: imagen de la aplicación: PHP 8.5 + Apache, usuario no root, puerto 8080.
-FROM php:8.6-apache
-
-# Parches de seguridad del sistema base, extensión de MySQL y módulos de Apache
-# (rewrite para el front controller, headers para las cabeceras de seguridad,
-# deflate para compresión gzip).
-RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/* \
-    && docker-php-ext-install pdo_mysql \
-    && a2enmod rewrite headers deflate
+# Etapa 3: imagen de la aplicación, usuario no root, puerto 8080.
+FROM base
 
 # Apache escucha en 8080 para poder ejecutarse sin root, con el DocumentRoot
 # apuntando a public/ (el resto del código queda fuera del árbol servible).

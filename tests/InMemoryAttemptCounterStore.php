@@ -12,23 +12,20 @@ final class InMemoryAttemptCounterStore implements AttemptCounterStore
     /** @var array<string, array{count: int, windowStart: int}> */
     private array $counters = [];
 
-    public function count(string $key, int $windowSeconds): int
+    /** @return list<string> */
+    public function keys(): array
     {
-        $entry = $this->counters[$key] ?? null;
-        if ($entry === null || $entry['windowStart'] <= time() - $windowSeconds) {
-            return 0;
-        }
-        return $entry['count'];
+        return array_keys($this->counters);
     }
 
-    public function increment(string $key, int $windowSeconds): void
+    public function increment(string $key, int $windowSeconds): int
     {
         $entry = $this->counters[$key] ?? null;
         if ($entry === null || $entry['windowStart'] <= time() - $windowSeconds) {
             $this->counters[$key] = ['count' => 1, 'windowStart' => time()];
-            return;
+            return 1;
         }
-        $this->counters[$key]['count']++;
+        return ++$this->counters[$key]['count'];
     }
 
     public function reset(string $key): void

@@ -2,7 +2,8 @@
 /**
  * Página de inicio: acceso y registro.
  * Variables opcionales: array $loginErrors, string $loginEmail,
- * array $registerErrors, string $registerEmail, ?string $message.
+ * array $registerErrors, string $registerEmail, ?string $message,
+ * string $returnUrl (página pedida sin sesión; se vuelve a ella después de entrar).
  */
 use Encuestas\Web\Csrf;
 
@@ -10,7 +11,9 @@ $loginErrors = $loginErrors ?? [];
 $loginEmail = $loginEmail ?? '';
 $registerErrors = $registerErrors ?? [];
 $registerEmail = $registerEmail ?? '';
+$returnUrl = $returnUrl ?? '';
 ?>
+<h1 class="visually-hidden">Encuestas</h1>
 <div class="row mt-3 g-4">
     <div class="col-12">
         <?php require __DIR__ . '/../shared/message.php'; ?>
@@ -18,9 +21,10 @@ $registerEmail = $registerEmail ?? '';
     <div class="col-md-6">
         <div class="card">
             <div class="card-body">
-                <h4 class="card-title text-center mb-3">Acceso</h4>
+                <h2 class="card-title h4 text-center mb-3">Acceso</h2>
                 <form action="/User/Login" method="post">
                     <?= Csrf::field() ?>
+                    <input type="hidden" name="ReturnUrl" value="<?= e($returnUrl) ?>">
                     <div class="mb-3">
                         <label class="form-label" for="LoginEmail">Correo electrónico</label>
                         <input class="form-control" type="email" id="LoginEmail" name="Email" maxlength="254" required
@@ -47,7 +51,7 @@ $registerEmail = $registerEmail ?? '';
     <div class="col-md-6">
         <div class="card">
             <div class="card-body">
-                <h4 class="card-title text-center mb-3">Registro</h4>
+                <h2 class="card-title h4 text-center mb-3">Registro</h2>
                 <form action="/User/Register" method="post">
                     <?= Csrf::field() ?>
                     <div class="mb-3">
@@ -59,13 +63,13 @@ $registerEmail = $registerEmail ?? '';
                     <div class="mb-3">
                         <label class="form-label" for="RegisterPassword">Contraseña</label>
                         <input class="form-control" type="password" id="RegisterPassword" name="Password"
-                               minlength="6" maxlength="50" required autocomplete="new-password">
+                               minlength="8" maxlength="50" required autocomplete="new-password">
                         <span class="text-danger small"><?= e($registerErrors['Password'] ?? '') ?></span>
                     </div>
                     <div class="mb-3">
                         <label class="form-label" for="RegisterRePassword">Repita contraseña</label>
                         <input class="form-control" type="password" id="RegisterRePassword" name="RePassword"
-                               minlength="6" maxlength="50" required autocomplete="new-password"
+                               minlength="8" maxlength="50" required autocomplete="new-password"
                                data-match="RegisterPassword" data-match-message="Las contraseñas no coinciden">
                         <span class="text-danger small"><?= e($registerErrors['RePassword'] ?? '') ?></span>
                     </div>

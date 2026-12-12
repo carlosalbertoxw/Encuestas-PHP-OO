@@ -11,6 +11,7 @@ use Encuestas\Data\UserRepository;
 use Encuestas\Infrastructure\DevDataSeeder;
 use Encuestas\Infrastructure\Logger;
 use Encuestas\Infrastructure\MigrationRunner;
+use Encuestas\Web\Services\AccountLockout;
 use Encuestas\Web\Services\PasswordService;
 use PHPUnit\Framework\TestCase;
 
@@ -113,6 +114,17 @@ final class HttpEndpointTest extends TestCase
         $this->assertSame('nosniff', $response['headers']['x-content-type-options'] ?? '');
         $this->assertSame('DENY', $response['headers']['x-frame-options'] ?? '');
         $this->assertStringContainsString("default-src 'self'", $response['headers']['content-security-policy'] ?? '');
+    }
+
+    public function test_no_se_acepta_un_identificador_de_sesion_inventado(): void
+    {
+        $jar = $this->newCookieJar();
+        file_put_contents($jar, "127.0.0.1\tFALSE\t/\tFALSE\t0\tEncuestasAuth\t" . str_repeat('a', 64) . "\n");
+
+        $cookie = $this->request('GET', '/User/Index', $jar)['headers']['set-cookie'] ?? '';
+
+        $this->assertMatchesRegularExpression('/^EncuestasAuth=[0-9a-f]{64};/', $cookie);
+        $this->assertStringNotContainsString(str_repeat('a', 64), $cookie);
     }
 
     public function test_login_con_credenciales_demo_autentica(): void
@@ -238,6 +250,124 @@ final class HttpEndpointTest extends TestCase
 
         $this->assertSame(200, $response['status']);
         $this->assertStringContainsString('Texto que no debe perderse', $response['body']);
+    }
+
+    public function test_un_correo_muy_largo_se_rechaza_y_tambien_se_bloquea(): void
+    {
+        // 190 caracteres: válido (el máximo son 254), pero más largo que la clave del contador.
+        $email = str_repeat('a', 64) . '@' . str_repeat('b', 60) . '.' . str_repeat('c', 60) . '.com';
+        $jar = $this->newCookieJar();
+        for ($i = 0; $i < AccountLockout::MAX_ATTEMPTS; $i++) {
+            $response = $this->login($jar, $email, 'incorrecta');
+            $this->assertSame(200, $response['status']);
+            $this->assertStringContainsString('Correo o contraseña incorrectos', $response['body']);
+        }
+        $this->assertStringContainsString('Demasiados intentos fallidos', $this->login($jar, $email, 'incorrecta')['body']);
+    }
+
+    public function test_una_pagina_fuera_de_rango_muestra_la_ultima(): void
+    {
+        $jar = $this->newCookieJar();
+        $this->login($jar, 'demo@encuestas.dev', 'demo1234');
+        foreach (['999', '300000000', '99999999999999999999'] as $page) {
+            $response = $this->request('GET', '/Poll/Index?page=' . $page, $jar);
+            $this->assertSame(200, $response['status'], $page);
+            $this->assertStringContainsString('¿Qué te parece la aplicación?', $response['body'], $page);
+        }
+    }
+
+    public function test_el_perfil_publico_se_ve_sin_iniciar_sesion(): void
+    {
+        $response = $this->request('GET', '/User/Index?profile=demo');
+
+        $this->assertSame(200, $response['status']);
+        $this->assertStringContainsString('Usuario Demo (demo)', $response['body']);
+        $this->assertStringContainsString('¿Qué te parece la aplicación?', $response['body']);
+        $this->assertStringNotContainsString('demo@encuestas.dev', $response['body']);
+        $this->assertSame(404, $this->request('GET', '/User/Index?profile=no-existe')['status']);
+    }
+
+    public function test_el_acceso_vuelve_a_la_encuesta_pedida_aunque_falle_un_intento(): void
+    {
+        $jar = $this->newCookieJar();
+        $pollPath = $this->answerPath($jar);
+
+        $loginPage = $this->request('GET', $pollPath, $jar)['headers']['location'] ?? '';
+        $this->assertStringContainsString('value="' . $pollPath . '"', $this->request('GET', $loginPage, $jar)['body']);
+        $fields = ['Email' => 'ana@encuestas.dev', 'ReturnUrl' => $pollPath];
+        $failed = $this->post($jar, $loginPage, '/User/Login', $fields + ['Password' => 'incorrecta']);
+        $this->assertStringContainsString('value="' . $pollPath . '"', $failed['body']);
+
+        $response = $this->post($jar, $loginPage, '/User/Login', $fields + ['Password' => 'ana12345']);
+        $this->assertRedirectsTo($pollPath, $response);
+    }
+
+    public function test_el_acceso_nunca_redirige_a_otro_sitio(): void
+    {
+        $urls = ['https://malicioso.example/', '//malicioso.example/', '/\\malicioso.example/', "/\t/malicioso.example/"];
+        foreach ($urls as $url) {
+            $response = $this->post($this->newCookieJar(), '/User/Index', '/User/Login', [
+                'Email' => 'ana@encuestas.dev',
+                'Password' => 'ana12345',
+                'ReturnUrl' => $url,
+            ]);
+            $this->assertSame('/Poll/Index', $response['headers']['location'] ?? '', $url);
+        }
+    }
+
+    public function test_una_respuesta_invalida_conserva_el_comentario(): void
+    {
+        $jar = $this->newCookieJar();
+        $this->login($jar, 'ana@encuestas.dev', 'ana12345');
+        $pollPath = $this->answerPath($jar);
+
+        $response = $this->post($jar, $pollPath, $pollPath, [
+            'Stars' => '9',
+            'Comment' => 'Comentario que no debe <perderse>',
+        ]);
+
+        $this->assertSame(200, $response['status']);
+        $this->assertStringContainsString('Comentario que no debe &lt;perderse&gt;', $response['body']);
+    }
+
+    public function test_la_pagina_de_respuestas_muestra_el_resumen(): void
+    {
+        $jar = $this->newCookieJar();
+        $this->login($jar, 'demo@encuestas.dev', 'demo1234');
+
+        $html = $this->request('GET', str_replace('/Add/', '/Answers/', $this->answerPath($jar)), $jar)['body'];
+
+        $this->assertStringContainsString('Media: 5.0 de 5', $html);
+        $this->assertStringContainsString('aria-label="Respuestas con 1 estrellas"', $html);
+    }
+
+    public function test_la_contrasena_actual_tambien_tiene_limite_de_intentos(): void
+    {
+        $email = $this->createConfirmedAccount();
+        $jar = $this->newCookieJar();
+        $this->login($jar, $email, self::PASSWORD);
+        $delete = fn (string $password): string
+            => $this->post($jar, '/Account/DeleteAccount', '/Account/DeleteAccount', ['Password' => $password])['body'];
+
+        for ($i = 0; $i < AccountLockout::MAX_ATTEMPTS; $i++) {
+            $this->assertStringContainsString('La contraseña es incorrecta', $delete('incorrecta'));
+        }
+        // Ni siquiera la contraseña correcta sirve mientras dura el bloqueo.
+        $this->assertStringContainsString('Demasiados intentos fallidos', $delete(self::PASSWORD));
+    }
+
+    /**
+     * Ruta para responder la encuesta de ejemplo, tomada del perfil público de la cuenta demo.
+     *
+     * @return non-empty-string
+     */
+    private function answerPath(string $jar): string
+    {
+        $html = $this->request('GET', '/User/Index?profile=demo', $jar)['body'];
+        if (preg_match('#href="(/Answer/Add/[0-9]+)"#', $html, $matches) !== 1) {
+            $this->fail('El perfil público no enlaza ninguna encuesta.');
+        }
+        return $matches[1];
     }
 
     private function newEmail(): string
@@ -416,6 +546,10 @@ final class HttpEndpointTest extends TestCase
             }
         }
 
-        return ['status' => $status, 'headers' => $headers, 'body' => substr($raw, $headerSize)];
+        $body = substr($raw, $headerSize);
+        // En development los avisos de PHP salen en la página: una versión nueva no debe traer ninguno.
+        $this->assertDoesNotMatchRegularExpression('#<b>(Warning|Deprecated|Notice|Fatal error)</b>:#', $body, $path);
+
+        return ['status' => $status, 'headers' => $headers, 'body' => $body];
     }
 }

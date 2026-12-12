@@ -11,6 +11,7 @@ use Encuestas\Web\RequestContext;
 use Encuestas\Web\Services\AccountService;
 use Encuestas\Web\Services\AuthService;
 use Encuestas\Web\Services\Messages;
+use Encuestas\Web\Services\PasswordCheck;
 use Encuestas\Web\Services\RateLimiter;
 use Encuestas\Web\Validator;
 use Encuestas\Web\View;
@@ -71,8 +72,9 @@ final class AccountController extends Controller
             return;
         }
 
-        if (!$this->accounts->verifyPassword($this->auth->userId(), $password)) {
-            $this->view->render('account/change_user', 'Cambiar usuario', ['userName' => $userName], Messages::WRONG_PASSWORD);
+        $passwordError = $this->passwordError($password);
+        if ($passwordError !== null) {
+            $this->view->render('account/change_user', 'Cambiar usuario', ['userName' => $userName], $passwordError);
             return;
         }
 
@@ -112,8 +114,9 @@ final class AccountController extends Controller
             return;
         }
 
-        if (!$this->accounts->verifyPassword($this->auth->userId(), $password)) {
-            $this->view->render('account/change_email', 'Cambiar correo', ['email' => $email], Messages::WRONG_PASSWORD);
+        $passwordError = $this->passwordError($password);
+        if ($passwordError !== null) {
+            $this->view->render('account/change_email', 'Cambiar correo', ['email' => $email], $passwordError);
             return;
         }
 
@@ -164,7 +167,7 @@ final class AccountController extends Controller
         $password = $this->input('Password');
 
         $validator = (new Validator())
-            ->required('NewPassword', $newPassword)->length('NewPassword', $newPassword, 6, 50)
+            ->required('NewPassword', $newPassword)->length('NewPassword', $newPassword, Validator::PASSWORD_MIN, 50)
             ->required('ReNewPassword', $reNewPassword)->match('ReNewPassword', $reNewPassword, $newPassword)
             ->required('Password', $password)->length('Password', $password, 0, 50);
         if (!$validator->isValid()) {
@@ -173,8 +176,9 @@ final class AccountController extends Controller
         }
 
         $userId = $this->auth->userId();
-        if (!$this->accounts->verifyPassword($userId, $password)) {
-            $this->view->render('account/change_password', 'Cambiar contraseña', [], Messages::WRONG_PASSWORD);
+        $passwordError = $this->passwordError($password);
+        if ($passwordError !== null) {
+            $this->view->render('account/change_password', 'Cambiar contraseña', [], $passwordError);
             return;
         }
 
@@ -200,8 +204,9 @@ final class AccountController extends Controller
         }
 
         $userId = $this->auth->userId();
-        if (!$this->accounts->verifyPassword($userId, $password)) {
-            $this->view->render('account/delete_account', 'Borrar cuenta', [], Messages::WRONG_PASSWORD);
+        $passwordError = $this->passwordError($password);
+        if ($passwordError !== null) {
+            $this->view->render('account/delete_account', 'Borrar cuenta', [], $passwordError);
             return;
         }
 
@@ -213,6 +218,16 @@ final class AccountController extends Controller
         }
 
         $this->view->render('account/delete_account', 'Borrar cuenta', [], Messages::ACCOUNT_DELETE_ERROR);
+    }
+
+    /** Mensaje de error si la contraseña actual no es válida, o null si es correcta. */
+    private function passwordError(string $password): ?string
+    {
+        return match ($this->accounts->verifyPassword($this->auth->userId(), $password)) {
+            PasswordCheck::Correct => null,
+            PasswordCheck::LockedOut => Messages::ACCOUNT_LOCKED,
+            PasswordCheck::Incorrect => Messages::WRONG_PASSWORD,
+        };
     }
 
     private function refreshClaims(): string

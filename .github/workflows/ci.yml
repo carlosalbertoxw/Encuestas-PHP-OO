@@ -4,6 +4,11 @@ on:
   push:
     branches: [master]
   pull_request:
+  # Los merges automáticos de Dependabot no disparan el evento push: la ejecución semanal
+  # comprueba master con todos ellos juntos y detecta vulnerabilidades nuevas en la imagen.
+  schedule:
+    - cron: '0 12 * * 1'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -32,8 +37,9 @@ jobs:
       - name: Configurar PHP
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
-          php-version: '8.5'
-          extensions: pdo_mysql
+          # La misma versión que el Dockerfile y composer.json.
+          php-version: '8.6'
+          extensions: mbstring, pcntl, pdo_mysql
           coverage: none
 
       - name: Lint de sintaxis
@@ -65,7 +71,8 @@ jobs:
           TEST_DB_PASSWORD: root
         run: vendor/bin/phpunit
 
-  # Construye la imagen de producción y la escanea en busca de vulnerabilidades.
+  # Construye la imagen de producción (el build comprueba que su PHP y sus extensiones cumplen
+  # composer.json) y la escanea en busca de vulnerabilidades.
   imagen:
     runs-on: ubuntu-latest
     steps:

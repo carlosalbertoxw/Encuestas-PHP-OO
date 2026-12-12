@@ -11,7 +11,10 @@ use Encuestas\Data\Database;
  * archivos del contenedor: la sesión sobrevive a reinicios y despliegues, y
  * varias réplicas de la aplicación pueden compartirla.
  */
-final class DbSessionHandler implements \SessionHandlerInterface
+final class DbSessionHandler implements
+    \SessionHandlerInterface,
+    \SessionIdInterface,
+    \SessionUpdateTimestampHandlerInterface
 {
     public function __construct(
         private readonly Database $db,
@@ -27,6 +30,28 @@ final class DbSessionHandler implements \SessionHandlerInterface
     public function close(): bool
     {
         return true;
+    }
+
+    // phpcs:ignore PSR1.Methods.CamelCapsMethodName.NotCamelCaps -- nombre fijado por SessionIdInterface
+    public function create_sid(): string
+    {
+        return bin2hex(random_bytes(32));
+    }
+
+    /** Con session.use_strict_mode, PHP descarta los identificadores que no emitió la aplicación. */
+    public function validateId(string $id): bool
+    {
+        $statement = $this->db->connection()->prepare(
+            'SELECT 1 FROM a_sessions WHERE s_key=? AND s_last_activity > (UTC_TIMESTAMP() - INTERVAL ? SECOND)'
+        );
+        $statement->execute([$id, $this->lifetimeSeconds]);
+        return $statement->fetchColumn() !== false;
+    }
+
+    /** Se llama en lugar de write() si los datos no cambiaron: basta con renovar la caducidad. */
+    public function updateTimestamp(string $id, string $data): bool
+    {
+        return $this->write($id, $data);
     }
 
     public function read(string $id): string

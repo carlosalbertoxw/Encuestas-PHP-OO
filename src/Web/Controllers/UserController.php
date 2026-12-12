@@ -40,14 +40,14 @@ final class UserController extends Controller
     /** Página de inicio: acceso/registro para visitantes, o perfil público si se pasa ?profile=. */
     public function index(): void
     {
-        if (!$this->auth->isAuthenticated()) {
-            $this->view->render('user/index', 'Inicio', [], Flash::pull());
-            return;
-        }
-
         $profileName = $this->query('profile');
         if ($profileName === null) {
-            $this->redirect('/Poll/Index');
+            if ($this->auth->isAuthenticated()) {
+                $this->redirect('/Poll/Index');
+                return;
+            }
+            $data = ['returnUrl' => $this->query('ReturnUrl') ?? ''];
+            $this->view->render('user/index', 'Inicio', $data, Flash::pull());
             return;
         }
 
@@ -67,8 +67,9 @@ final class UserController extends Controller
         if ($this->rejectIfRateLimited()) {
             return;
         }
+        $returnUrl = $this->input('ReturnUrl');
         if ($this->auth->isAuthenticated()) {
-            $this->redirect('/Poll/Index');
+            $this->redirectAfterLogin($returnUrl);
             return;
         }
 
@@ -82,13 +83,14 @@ final class UserController extends Controller
             $this->view->render('user/index', 'Inicio', [
                 'loginErrors' => $validator->errors(),
                 'loginEmail' => $email,
+                'returnUrl' => $returnUrl,
             ], Messages::INVALID_CREDENTIALS);
             return;
         }
 
         $result = $this->auth->login($email, $password, $this->request->clientIp());
         if ($result === LoginResult::Success) {
-            $this->redirect('/Poll/Index');
+            $this->redirectAfterLogin($returnUrl);
             return;
         }
 
@@ -97,7 +99,13 @@ final class UserController extends Controller
             LoginResult::LockedOut => Messages::ACCOUNT_LOCKED,
             default => Messages::INVALID_CREDENTIALS,
         };
-        $this->view->render('user/index', 'Inicio', ['loginEmail' => $email], $message);
+        $this->view->render('user/index', 'Inicio', ['loginEmail' => $email, 'returnUrl' => $returnUrl], $message);
+    }
+
+    /** Vuelve a la página que se pidió sin sesión, o al tablero. */
+    private function redirectAfterLogin(string $returnUrl): void
+    {
+        $this->redirect(Validator::isLocalPath($returnUrl) ? $returnUrl : '/Poll/Index');
     }
 
     public function register(): void
@@ -116,7 +124,7 @@ final class UserController extends Controller
 
         $validator = (new Validator())
             ->required('Email', $email)->email('Email', $email)->length('Email', $email, 0, Validator::EMAIL_MAX)
-            ->required('Password', $password)->length('Password', $password, 6, 50)
+            ->required('Password', $password)->length('Password', $password, Validator::PASSWORD_MIN, 50)
             ->required('RePassword', $rePassword)->match('RePassword', $rePassword, $password);
         if (!$validator->isValid()) {
             $this->view->render('user/index', 'Inicio', [
@@ -221,7 +229,7 @@ final class UserController extends Controller
 
         $validator = (new Validator())
             ->required('Token', $token)
-            ->required('NewPassword', $newPassword)->length('NewPassword', $newPassword, 6, 50)
+            ->required('NewPassword', $newPassword)->length('NewPassword', $newPassword, Validator::PASSWORD_MIN, 50)
             ->required('ReNewPassword', $reNewPassword)->match('ReNewPassword', $reNewPassword, $newPassword);
         if (!$validator->isValid()) {
             $this->view->render('user/reset_password', 'Restablecer contraseña', [

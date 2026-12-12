@@ -38,12 +38,15 @@ final class PagedResult
     }
 
     /**
-     * Corrige valores fuera de rango que lleguen desde la URL.
+     * Corrige valores fuera de rango que lleguen desde la URL: antes de la primera
+     * página se muestra la primera y después de la última, la última.
      *
      * @return array{int, int}
      */
-    public static function normalize(int $page, int $pageSize): array
+    public static function normalize(int $page, int $pageSize, int $totalCount): array
     {
-        return [max(1, $page), $pageSize < 1 ? self::DEFAULT_PAGE_SIZE : $pageSize];
+        $size = $pageSize < 1 ? self::DEFAULT_PAGE_SIZE : $pageSize;
+        $lastPage = max(1, (int) ceil($totalCount / $size));
+        return [min(max(1, $page), $lastPage), $size];
     }
 }

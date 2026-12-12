@@ -6,13 +6,16 @@ namespace Encuestas\Web;
 
 /**
  * Validación en el servidor de los formularios. La política de contraseñas
- * (mínimo 6, máximo 50) se aplica aquí; las validaciones del navegador
+ * (mínimo 8 para las nuevas, máximo 50) se aplica aquí; las validaciones del navegador
  * (atributos HTML) son solo una mejora de experiencia de usuario.
  */
 final class Validator
 {
     /** Longitud máxima de una dirección de correo válida. */
     public const EMAIL_MAX = 254;
+
+    /** Solo para contraseñas nuevas: las anteriores a esta política siguen sirviendo para entrar. */
+    public const PASSWORD_MIN = 8;
 
     /** @var array<string, string> */
     private array $errors = [];
@@ -67,6 +70,17 @@ final class Validator
             $this->addError($field, "Debe estar entre {$min} y {$max}");
         }
         return $this;
+    }
+
+    /**
+     * Ruta de esta misma aplicación a la que se puede redirigir. Descarta las URL
+     * absolutas y las que el navegador trataría como tales (//sitio, /\sitio o con
+     * caracteres de control, que ignora): si no, un enlace preparado podría enviar
+     * al usuario a otro sitio.
+     */
+    public static function isLocalPath(string $value): bool
+    {
+        return preg_match('#^/(?![/\\\\])[^\x00-\x1F\x7F]*$#D', $value) === 1;
     }
 
     public function isValid(): bool

@@ -13,8 +13,13 @@ namespace Encuestas\Web\Services;
  */
 class PasswordService
 {
-    /** Hash de una contraseña aleatoria: verificarlo cuesta lo mismo que una cuenta real. */
-    private ?string $dummyHash = null;
+    /**
+     * Hash de una contraseña aleatoria que nadie conoce: verificarlo cuesta lo mismo que una
+     * cuenta real. Es fijo porque cada petición crea este servicio de nuevo, y calcularlo ahí
+     * duplicaría el tiempo de respuesta. Debe usar los parámetros de PASSWORD_DEFAULT: si
+     * PHP los endurece, una prueba avisa de que hay que regenerarlo.
+     */
+    public const DUMMY_HASH = '$2y$12$ydIbEpqmdQ96j1n1T8dQMOAVLlB6GoKxUmTrYYKePfiX8EEm0B.O2';
 
     public function hash(string $password): string
     {
@@ -40,7 +45,6 @@ class PasswordService
      */
     public function verifyAgainstDummy(string $password): void
     {
-        $this->dummyHash ??= $this->hash(bin2hex(random_bytes(16)));
-        password_verify($password, $this->dummyHash);
+        password_verify($password, self::DUMMY_HASH);
     }
 }

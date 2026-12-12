@@ -69,6 +69,10 @@ services:
     container_name: encuestas-php-mailer
     restart: unless-stopped
     entrypoint: ["php", "bin/outbox-worker.php"]
+    # La imagen de Apache se detiene con SIGWINCH, que el despachador no atiende; con SIGTERM
+    # termina el correo en curso y sale.
+    stop_signal: SIGTERM
+    stop_grace_period: 15s
     # Sin servidor web, no aplica la sonda HTTP de la imagen.
     healthcheck:
       disable: true

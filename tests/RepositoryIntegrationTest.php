@@ -68,11 +68,47 @@ final class RepositoryIntegrationTest extends TestCase
             }
         };
 
-        $this->assertSame(1, $outbox->dispatchBatch($sender, new Logger('', 'php://memory')));
+        $this->assertTrue($outbox->dispatchNext($sender, new Logger('', 'php://memory')));
         $this->assertSame(['ok@encuestas.dev'], $sender->sent);
         $count = $this->db()->connection()->query('SELECT COUNT(*) FROM a_outbox');
         $this->assertNotFalse($count);
         $this->assertSame(0, (int) $count->fetchColumn());
+    }
+
+    public function test_un_fallo_posterior_no_repite_los_correos_ya_enviados(): void
+    {
+        $outbox = new EmailOutbox($this->db());
+        $outbox->enqueue('primero@encuestas.dev', 'Asunto', '<p>Hola</p>');
+        $outbox->enqueue('segundo@encuestas.dev', 'Asunto', '<p>Hola</p>');
+        $sender = new class implements EmailSender {
+            /** @var list<string> */
+            public array $sent = [];
+
+            public function send(string $recipient, string $subject, string $htmlBody): void
+            {
+                // El proceso muere a mitad del segundo correo.
+                if ($recipient === 'segundo@encuestas.dev' && !in_array($recipient, $this->sent, true)) {
+                    $this->sent[] = $recipient;
+                    throw new \Error('Proceso interrumpido');
+                }
+                $this->sent[] = $recipient;
+            }
+        };
+        $logger = new Logger('', 'php://memory');
+
+        try {
+            while ($outbox->dispatchNext($sender, $logger)) {
+                continue;
+            }
+            $this->fail('Se esperaba la interrupción.');
+        } catch (\Error) {
+            // Al volver a arrancar se vacía el resto de la bandeja.
+            while ($outbox->dispatchNext($sender, $logger)) {
+                continue;
+            }
+        }
+
+        $this->assertSame(['primero@encuestas.dev', 'segundo@encuestas.dev', 'segundo@encuestas.dev'], $sender->sent);
     }
 
     public function test_la_bandeja_de_salida_reprograma_un_envio_fallido(): void
@@ -86,7 +122,7 @@ final class RepositoryIntegrationTest extends TestCase
             }
         };
 
-        $outbox->dispatchBatch($failing, new Logger('', 'php://memory'));
+        $outbox->dispatchNext($failing, new Logger('', 'php://memory'));
 
         $statement = $this->db()->connection()
             ->query('SELECT o_attempts, o_next_attempt_at > UTC_TIMESTAMP() AS scheduled FROM a_outbox');
@@ -95,8 +131,8 @@ final class RepositoryIntegrationTest extends TestCase
         $this->assertIsArray($row);
         $this->assertSame(1, (int) $row['o_attempts']);
         $this->assertSame(1, (int) $row['scheduled']);
-        // Reprogramado para más tarde: el siguiente lote no lo vuelve a intentar enseguida.
-        $this->assertSame(0, $outbox->dispatchBatch($failing, new Logger('', 'php://memory')));
+        // Reprogramado para más tarde: el siguiente envío no lo vuelve a intentar enseguida.
+        $this->assertFalse($outbox->dispatchNext($failing, new Logger('', 'php://memory')));
         $this->assertSame(30, EmailOutbox::backoffSeconds(1));
         $this->assertSame(3600, EmailOutbox::backoffSeconds(20));
     }
@@ -203,6 +239,8 @@ final class RepositoryIntegrationTest extends TestCase
 
         $this->assertSame(12, $second->totalCount);
         $this->assertSame([11, 12], array_map(static fn (Poll $p): int => $p->position, $second->items));
+        // Una página posterior a la última devuelve la última.
+        $this->assertSame(2, $polls->getPolls($demo->user->id, 999, 10)->page);
     }
 
     public function test_el_correo_pendiente_solo_se_aplica_al_confirmarlo(): void

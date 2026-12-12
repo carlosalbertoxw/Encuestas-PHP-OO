@@ -22,6 +22,7 @@ final class AccountService
     public function __construct(
         private readonly UserRepository $users,
         private readonly PasswordService $passwords,
+        private readonly AccountLockout $lockout,
         private readonly TokenService $tokens,
         private readonly EmailOutbox $outbox,
         private readonly Logger $logger,
@@ -101,11 +102,26 @@ final class AccountService
         return ResetPasswordResult::Success;
     }
 
-    public function verifyPassword(int $userId, string $password): bool
+    /**
+     * Comprueba la contraseña actual antes de un cambio sensible. Comparte el contador
+     * del inicio de sesión, para que una sesión robada no sirva para adivinarla por
+     * fuerza bruta.
+     */
+    public function verifyPassword(int $userId, string $password): PasswordCheck
     {
         $user = $this->users->getUser($userId);
-        return $user !== null
-            && $this->passwords->verify($user->passwordHash, $password) !== PasswordVerificationOutcome::Failed;
+        if ($user === null) {
+            return PasswordCheck::Incorrect;
+        }
+        if (!$this->lockout->tryRegisterAttempt($user->email)) {
+            $this->logger->warning('Contraseña actual bloqueada por exceso de intentos', ['userId' => $userId]);
+            return PasswordCheck::LockedOut;
+        }
+        if ($this->passwords->verify($user->passwordHash, $password) === PasswordVerificationOutcome::Failed) {
+            return PasswordCheck::Incorrect;
+        }
+        $this->lockout->reset($user->email);
+        return PasswordCheck::Correct;
     }
 
     /**

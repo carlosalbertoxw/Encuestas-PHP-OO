@@ -4,14 +4,14 @@ use Encuestas\Web\Csrf;
 ?>
 <div class="mt-3">
     <?php require __DIR__ . '/../shared/message.php'; ?>
-    <h4 class="text-center mb-3"><?= e($title) ?></h4>
+    <h1 class="h4 text-center mb-3"><?= e($title) ?></h1>
     <?php if ($result->totalCount === 0): ?>
         <p class="text-center text-secondary">Aún no tienes encuestas. Usa «Agregar encuesta» para crear la primera.</p>
     <?php endif; ?>
     <?php foreach ($result->items as $item): ?>
         <div class="card mb-3">
             <div class="card-body">
-                <h5 class="card-title"><?= e($item->title) ?></h5>
+                <h2 class="card-title h5"><?= e($item->title) ?></h2>
                 <p class="card-text"><?= e($item->description) ?></p>
             </div>
             <div class="card-footer d-flex flex-wrap gap-2">

@@ -7,7 +7,7 @@ $errors = $errors ?? [];
 <div class="row justify-content-center mt-3">
     <div class="col-md-8 col-lg-6">
         <?php require __DIR__ . '/../shared/message.php'; ?>
-        <h4 class="text-center mb-3"><?= e($title) ?></h4>
+        <h1 class="h4 text-center mb-3"><?= e($title) ?></h1>
         <?php if ($token !== ''): ?>
             <div class="card">
                 <div class="card-body">
@@ -17,13 +17,13 @@ $errors = $errors ?? [];
                         <div class="mb-3">
                             <label class="form-label" for="NewPassword">Nueva contraseña</label>
                             <input class="form-control" type="password" id="NewPassword" name="NewPassword"
-                                   minlength="6" maxlength="50" required autocomplete="new-password">
+                                   minlength="8" maxlength="50" required autocomplete="new-password">
                             <span class="text-danger small"><?= e($errors['NewPassword'] ?? '') ?></span>
                         </div>
                         <div class="mb-3">
                             <label class="form-label" for="ReNewPassword">Repita nueva contraseña</label>
                             <input class="form-control" type="password" id="ReNewPassword" name="ReNewPassword"
-                                   minlength="6" maxlength="50" required autocomplete="new-password"
+                                   minlength="8" maxlength="50" required autocomplete="new-password"
                                    data-match="NewPassword" data-match-message="Las contraseñas no coinciden">
                             <span class="text-danger small"><?= e($errors['ReNewPassword'] ?? '') ?></span>
                         </div>

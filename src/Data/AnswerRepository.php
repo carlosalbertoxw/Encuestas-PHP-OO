@@ -22,13 +22,12 @@ class AnswerRepository
      */
     public function getAnswersForPoll(int $pollId, int $page, int $pageSize = PagedResult::DEFAULT_PAGE_SIZE): PagedResult
     {
-        [$page, $pageSize] = PagedResult::normalize($page, $pageSize);
-
         $pdo = $this->db->connection();
 
         $countStatement = $pdo->prepare('SELECT COUNT(*) FROM a_answers WHERE a_poll_key=?');
         $countStatement->execute([$pollId]);
         $total = (int) $countStatement->fetchColumn();
+        [$page, $pageSize] = PagedResult::normalize($page, $pageSize, $total);
 
         $statement = $pdo->prepare(
             'SELECT a.a_key, a.a_stars, a.a_comment, a.a_poll_key, a.a_user_key, up.u_p_user_name '
@@ -53,6 +52,20 @@ class AnswerRepository
         }
 
         return new PagedResult($answers, $page, $pageSize, $total);
+    }
+
+    /** Cuántas respuestas recibió la encuesta con cada calificación. */
+    public function getSummaryForPoll(int $pollId): AnswerSummary
+    {
+        $statement = $this->db->connection()->prepare(
+            'SELECT a_stars, COUNT(*) AS total FROM a_answers WHERE a_poll_key=? GROUP BY a_stars'
+        );
+        $statement->execute([$pollId]);
+        $countByStars = [];
+        while (($row = $statement->fetch()) !== false) {
+            $countByStars[(int) $row['a_stars']] = (int) $row['total'];
+        }
+        return new AnswerSummary($countByStars);
     }
 
     /** Registra una respuesta; Duplicate si el usuario ya respondió esa encuesta. */

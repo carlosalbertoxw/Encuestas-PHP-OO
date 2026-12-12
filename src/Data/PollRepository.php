@@ -20,12 +20,12 @@ class PollRepository
      */
     public function getPolls(int $userId, int $page, int $pageSize = PagedResult::DEFAULT_PAGE_SIZE): PagedResult
     {
-        [$page, $pageSize] = PagedResult::normalize($page, $pageSize);
         $pdo = $this->db->connection();
 
         $countStatement = $pdo->prepare('SELECT COUNT(*) FROM a_polls WHERE p_user_key=?');
         $countStatement->execute([$userId]);
         $total = (int) $countStatement->fetchColumn();
+        [$page, $pageSize] = PagedResult::normalize($page, $pageSize, $total);
 
         $statement = $pdo->prepare(
             'SELECT p_key, p_title, p_description, p_position, p_user_key FROM a_polls WHERE p_user_key=? '

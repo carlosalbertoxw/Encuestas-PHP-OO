@@ -9,7 +9,7 @@ use Encuestas\Web\Services\AuthService;
 /**
  * Enrutador con tabla explícita de rutas {Controller}/{Action}/{id?}. Las
  * rutas marcadas con requiresAuth redirigen a /User/Index cuando no hay
- * sesión iniciada.
+ * sesión iniciada, con la dirección pedida para volver a ella después de entrar.
  */
 final class Router
 {
@@ -47,7 +47,9 @@ final class Router
         }
 
         if ($route['requiresAuth'] && !$this->auth->isAuthenticated()) {
-            header('Location: /User/Index');
+            // El envío de un formulario no se puede repetir abriendo su dirección: ahí no se vuelve.
+            $requested = (string) ($_SERVER['REQUEST_URI'] ?? $uriPath);
+            header('Location: /User/Index' . ($method === 'GET' ? '?ReturnUrl=' . rawurlencode($requested) : ''));
             return;
         }
 

@@ -27,3 +27,10 @@ Registro breve de las decisiones que dan forma al proyecto. Si una decisión cam
 ## 5. Proxies de confianza explícitos
 
 - **Decisión:** `X-Forwarded-For`/`X-Forwarded-Proto` solo se aceptan de `TRUSTED_PROXIES` (vacío por defecto).
+
+## 6. La imagen comprueba `composer.json` al construirse
+
+- **Contexto:** las imágenes oficiales de PHP 8.6 dejaron de incluir `mbstring`, y la actualización pasó el CI porque allí la imagen se construye y se escanea, pero no se ejecuta.
+- **Decisión:** `composer install` corre dentro de la misma imagen que se despliega, sin ignorar requisitos: si su versión de PHP o sus extensiones no cumplen `composer.json`, el build falla.
+- **Descartado:** ejecutar Composer en la imagen `composer:2` con `--ignore-platform-req` (no detecta la diferencia).
+- **Consecuencia:** subir la versión de PHP obliga a cambiar a la vez el Dockerfile, `composer.json` y `ci.yml`.

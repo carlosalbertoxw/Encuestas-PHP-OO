@@ -14,13 +14,11 @@ final class AccountLockoutTest extends TestCase
     {
         $lockout = new AccountLockout(new InMemoryAttemptCounterStore());
 
-        for ($i = 0; $i < AccountLockout::MAX_ATTEMPTS - 1; $i++) {
-            $lockout->recordFailure('demo@encuestas.dev');
-            $this->assertFalse($lockout->isLocked('demo@encuestas.dev'));
+        for ($i = 0; $i < AccountLockout::MAX_ATTEMPTS; $i++) {
+            $this->assertTrue($lockout->tryRegisterAttempt('demo@encuestas.dev'));
         }
 
-        $lockout->recordFailure('demo@encuestas.dev');
-        $this->assertTrue($lockout->isLocked('demo@encuestas.dev'));
+        $this->assertFalse($lockout->tryRegisterAttempt('demo@encuestas.dev'));
     }
 
     public function test_el_bloqueo_ignora_mayusculas_del_correo(): void
@@ -28,10 +26,10 @@ final class AccountLockoutTest extends TestCase
         $lockout = new AccountLockout(new InMemoryAttemptCounterStore());
 
         for ($i = 0; $i < AccountLockout::MAX_ATTEMPTS; $i++) {
-            $lockout->recordFailure('Demo@Encuestas.dev');
+            $lockout->tryRegisterAttempt('Demo@Encuestas.dev');
         }
 
-        $this->assertTrue($lockout->isLocked('demo@encuestas.dev'));
+        $this->assertFalse($lockout->tryRegisterAttempt('demo@encuestas.dev'));
     }
 
     public function test_reset_limpia_el_contador(): void
@@ -39,11 +37,11 @@ final class AccountLockoutTest extends TestCase
         $lockout = new AccountLockout(new InMemoryAttemptCounterStore());
 
         for ($i = 0; $i < AccountLockout::MAX_ATTEMPTS; $i++) {
-            $lockout->recordFailure('demo@encuestas.dev');
+            $lockout->tryRegisterAttempt('demo@encuestas.dev');
         }
         $lockout->reset('demo@encuestas.dev');
 
-        $this->assertFalse($lockout->isLocked('demo@encuestas.dev'));
+        $this->assertTrue($lockout->tryRegisterAttempt('demo@encuestas.dev'));
     }
 
     public function test_las_cuentas_no_comparten_contador(): void
@@ -51,10 +49,20 @@ final class AccountLockoutTest extends TestCase
         $lockout = new AccountLockout(new InMemoryAttemptCounterStore());
 
         for ($i = 0; $i < AccountLockout::MAX_ATTEMPTS; $i++) {
-            $lockout->recordFailure('demo@encuestas.dev');
+            $lockout->tryRegisterAttempt('demo@encuestas.dev');
         }
 
-        $this->assertFalse($lockout->isLocked('ana@encuestas.dev'));
+        $this->assertTrue($lockout->tryRegisterAttempt('ana@encuestas.dev'));
+    }
+
+    public function test_la_clave_cabe_en_la_columna_y_no_contiene_el_correo(): void
+    {
+        $store = new InMemoryAttemptCounterStore();
+        (new AccountLockout($store))->tryRegisterAttempt(str_repeat('a', 64) . '@' . str_repeat('b', 189));
+
+        $key = $store->keys()[0];
+        $this->assertLessThanOrEqual(191, strlen($key));
+        $this->assertStringNotContainsString('aaaa', $key);
     }
 
     public function test_el_rate_limiter_rechaza_al_superar_el_limite(): void

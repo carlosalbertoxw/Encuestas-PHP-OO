@@ -45,6 +45,8 @@ class PasswordService
      */
     public function verifyAgainstDummy(string $password): void
     {
+        // Se descarta el resultado a propósito: la llamada solo existe por el tiempo que tarda.
+        // @phpstan-ignore function.resultUnused (igualar el tiempo de respuesta es el efecto buscado)
         password_verify($password, self::DUMMY_HASH);
     }
 }
